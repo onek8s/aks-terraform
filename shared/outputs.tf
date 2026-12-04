@@ -59,11 +59,6 @@ output "log_analytics_workspace_id" {
   value       = one(azurerm_log_analytics_workspace.platform[*].id)
 }
 
-output "exposure" {
-  description = "The exposure these shared resources serve (`int` or `ext`, OneK8s design decision D52), or null when none is stated."
-  value       = var.exposure
-}
-
 output "ai_foundry" {
   description = "The agents' Foundry resource name and model deployment, for aks-ai-agents' model.foundryResource and model.name."
   value       = var.ai_foundry == null ? null : { resource = azurerm_cognitive_account.agents[0].name, model = try(azapi_resource.agents_model[0].name, null), openai_models = keys(azurerm_cognitive_deployment.agents_openai) }

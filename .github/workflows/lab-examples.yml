@@ -19,8 +19,8 @@ on:
   workflow_dispatch:
     inputs:
       spoke:
-        description: "The exposure to document: <env>-<exposure>"
-        default: "dev-int"
+        description: "The environment to document (its hub Firewall's rule files), e.g. dev"
+        default: "dev"
       dry_run:
         description: "Generate the pages and print the findings only; no pull request"
         type: boolean
@@ -42,9 +42,9 @@ jobs:
     steps:
       - name: Check the inputs
         env:
-          SPOKE: ${{ inputs.spoke || 'dev-int' }}
+          SPOKE: ${{ inputs.spoke || 'dev' }}
         run: |
-          [[ "$SPOKE" =~ ^[a-z0-9]+-[a-z0-9]+$ ]] || { echo "::error::spoke must be <env>-<exposure>, e.g. dev-int"; exit 1; }
+          [[ "$SPOKE" =~ ^[a-z0-9]+$ ]] || { echo "::error::spoke must be the environment, e.g. dev"; exit 1; }
 
       - uses: actions/checkout@v7
 
@@ -94,7 +94,7 @@ jobs:
           AKS_AGENT_PLATFORM: aks-ai-agents/config/onek8s-dev.yaml
           AKS_AGENT_ENV: dev
           AKS_AGENT_GITHUB_TOKEN: ${{ secrets.GH_OWNER }}
-          SPOKE: ${{ inputs.spoke || 'dev-int' }}
+          SPOKE: ${{ inputs.spoke || 'dev' }}
         run: |
           set -euo pipefail
           aks-agent docs lab --spoke "$SPOKE" --github \
@@ -119,7 +119,7 @@ jobs:
         working-directory: onek8s.github.io
         env:
           GH_TOKEN: ${{ secrets.GH_OWNER }}
-          SPOKE: ${{ inputs.spoke || 'dev-int' }}
+          SPOKE: ${{ inputs.spoke || 'dev' }}
           BRANCH: agent/lab-examples
         run: |
           set -euo pipefail

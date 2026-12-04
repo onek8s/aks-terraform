@@ -1341,18 +1341,17 @@ run "a_generation_key_is_one_character" {
   expect_failures = [var.zone_node_pools]
 }
 
-run "an_external_cluster_holds_external_zones_and_tells_flux_its_exposure" {
+run "internal_and_external_zones_share_a_cell" {
   command = plan
 
   variables {
-    exposure        = "ext"
     zone_node_pools = {}
     default_node_pool = {
       availability_zones = ["1"]
     }
     isolation_zones = {
+      int-fi = { node_subnet_name = "snet-int-fi-nodes", pod_subnet_name = "snet-int-fi-pods" }
       ext-fi = { node_subnet_name = "snet-ext-fi-nodes", pod_subnet_name = "snet-ext-fi-pods" }
-      ext-se = { node_subnet_name = "snet-ext-se-nodes", pod_subnet_name = "snet-ext-se-pods" }
     }
     flux_git_repository = {
       url = "https://github.com/example/cluster-config"
@@ -1360,53 +1359,32 @@ run "an_external_cluster_holds_external_zones_and_tells_flux_its_exposure" {
   }
 
   assert {
-    condition     = azapi_resource.flux_configuration[0].body.properties.kustomizations.platform.postBuild.substitute.cluster_exposure == "ext"
-    error_message = "The Flux repository should be told the cluster's exposure."
+    condition     = sort(keys(local.zone_agent_pools)) == tolist(["efi1", "efi1arm", "efi1armspot", "efi1spot", "fi1", "fi1arm", "fi1armspot", "fi1spot"])
+    error_message = "The two zones of one country share a cell (design v5.4), the external zone's pools with an e in front."
+  }
+  assert {
+    condition     = !contains(keys(azapi_resource.flux_configuration[0].body.properties.kustomizations.platform.postBuild.substitute), "cluster_exposure")
+    error_message = "A cluster has no exposure of its own to tell the Flux repository: its zones have one each."
   }
 }
 
-run "an_external_cluster_refuses_an_internal_zone" {
+run "an_external_zone_country_leaves_room_for_the_e" {
   command = plan
 
   variables {
-    exposure        = "ext"
     zone_node_pools = {}
     default_node_pool = {
       availability_zones = ["1"]
     }
     isolation_zones = {
-      ext-fi = { node_subnet_name = "snet-ext-fi-nodes", pod_subnet_name = "snet-ext-fi-pods" }
-      int-fi = { node_subnet_name = "snet-int-fi-nodes", pod_subnet_name = "snet-int-fi-pods" }
+      ext-abcd = { node_subnet_name = "snet-ext-abcd-nodes", pod_subnet_name = "snet-ext-abcd-pods" }
     }
     flux_git_repository = {
       url = "https://github.com/example/cluster-config"
     }
   }
 
-  # Two zones of one country are refused by zone_node_pools too: they would name the same pools.
-  expect_failures = [var.exposure, var.zone_node_pools]
-}
-
-run "an_external_cluster_writes_no_internal_dns" {
-  command = plan
-
-  variables {
-    exposure                = "ext"
-    dns_zone_name           = "contoso.com"
-    internal_dns_zone_names = ["int-fi.test.contoso.com"]
-  }
-
-  expect_failures = [var.exposure]
-}
-
-run "an_exposure_is_int_or_ext" {
-  command = plan
-
-  variables {
-    exposure = "dmz"
-  }
-
-  expect_failures = [var.exposure]
+  expect_failures = [var.zone_node_pools]
 }
 
 run "isolation_zones_without_zone_node_pools_are_warned_about" {
@@ -1589,7 +1567,6 @@ run "the_flux_repository_names_the_gateway_class_itself" {
   command = plan
 
   variables {
-    exposure        = "ext"
     zone_node_pools = {}
     default_node_pool = {
       availability_zones = ["1"]
@@ -1679,7 +1656,6 @@ run "the_flux_webhook_brings_the_platform_gateway_and_flux_systems_share" {
   command = plan
 
   variables {
-    exposure        = "ext"
     zone_node_pools = {}
     default_node_pool = {
       availability_zones = ["1"]

@@ -91,9 +91,10 @@ jobs:
       CLUSTER: ${{ inputs.cluster || 'aks-dev-int-stateless-az3' }}
       ZONE: int-se
       NAMESPACE: int-se-isolation-test
-      # The cell is internal (design decisions D52, D57): ZONES are the zones it runs; OTHER_ZONE is the
-      # other country's, defined in the environment, which the probe in $ZONE must not reach.
-      EXPOSURE: int
+      # ZONES are the zones the cell runs (internal and external alike since design v5.4; the lab's are internal);
+      # OTHER_ZONE is the other country's, defined in the environment, which the probe in $ZONE must not reach.
+      # CELL_PREFIX: the lab's cells' names, from before v5.4 (a rename rebuilds a cell).
+      CELL_PREFIX: dev-int
       ZONES: "int-se"
       OTHER_ZONE: int-fi
       VAULT_PREFIX: kv-onek8s-gwc
@@ -213,7 +214,7 @@ jobs:
           templates="k8splatformnopersistentstorage k8splatformzoneplacement k8splatformplacementlabels k8splatformappegress k8splatformgatewayonly
             k8splatformsecretsviaeso k8splatformesoobjects k8splatformserviceaccounts k8splatformrolloutguardrails k8splatformverticalpodautoscalers
             k8splatformnamespaceownership"
-          # The mutations of the subscription's exposure (azure-landing-zone stacks/aks-policy): five for
+          # The mutations of the environment's zones (azure-landing-zone stacks/aks-policy): five for
           # every pod, and two per isolation zone (node selector, toleration) - only the cell's own zones.
           want=$((5 + 2 * $(wc -w <<<"$ZONES")))
           for _ in $(seq 1 20); do
@@ -378,24 +379,25 @@ jobs:
             else result FAIL R5 "zone $zone complete" "missing:$missing"; fi
           done
 
-      # Internal and external apart (R1, design decision D52): the cell holds the zones of its own
-      # exposure only - namespaces, node pools, zone Gateways - and its subscription has no vault or
-      # subnet of the other exposure.
-      - name: One exposure per cluster and subscription
+      # Internal and external apart (R1, design v5.4: at the isolation zone level): every zone is of one exposure, its
+      # name's first part - an internal zone's gateway on an internal load balancer only, an external zone's on a public
+      # one - and the hub firewall's parent policy denies every external zone the corporate network and the internal
+      # zones (azure-landing-zone exposure-guard-rails; probed from an external zone once the lab runs one).
+      - name: One exposure per zone
         if: ${{ !cancelled() }}
         run: |
           . "$RUNNER_TEMP/lib.sh"
-          other=$([ "$EXPOSURE" = ext ] && echo int || echo ext)
-          zones="$( { kubectl get namespaces -o jsonpath='{range .items[*]}{.metadata.labels.platform/zone}{"\n"}{end}'
-                      az aks nodepool list -g "$RESOURCE_GROUP" --cluster-name "$CLUSTER" --query '[].nodeLabels."platform/zone"' -o tsv
-                      kubectl get gateways.gateway.networking.k8s.io -A -o jsonpath='{range .items[*]}{.metadata.labels.platform/zone}{"\n"}{end}'; } | sort -u | grep . )"
-          foreign="$(grep -v "^$EXPOSURE-" <<<"$zones" | tr '\n' ' ')"
-          if [ -z "$foreign" ]; then result PASS R1 "the cluster holds only $EXPOSURE zones" "$(echo $zones)"
-          else result FAIL R1 "the cluster holds only $EXPOSURE zones" "other zones: $foreign"; fi
-          vaults="$(az keyvault list --query "[?starts_with(name, '$VAULT_PREFIX-$other-')].name" -o tsv | tr '\n' ' ')"
-          subnets="$(az network vnet list --query "[].subnets[?starts_with(name, 'snet-$other-')].id[]" -o tsv | tr '\n' ' ')"
-          if [ -z "$vaults$subnets" ]; then result PASS R1 "no $other vault or subnet in the $EXPOSURE subscription"
-          else result FAIL R1 "no $other vault or subnet in the $EXPOSURE subscription" "$vaults $subnets"; fi
+          for zone in $ZONES; do
+            exposure="${zone%%-*}"
+            internal="$(kubectl -n "$zone-gateway" get services -o json | jq -r '[.items[] | select(.spec.type == "LoadBalancer") | (.metadata.annotations["service.beta.kubernetes.io/azure-load-balancer-internal"] // "false")] | unique | join(",")')"
+            case "$exposure/$internal" in
+              int/true) result PASS R1 "$zone is reached on an internal load balancer only" "$zone-gateway" ;;
+              ext/false) result PASS R1 "$zone is reached on a public load balancer" "$zone-gateway" ;;
+              *) result FAIL R1 "$zone's gateway matches its exposure ($exposure)" "internal annotation: ${internal:-no LoadBalancer}" ;;
+            esac
+          done
+          external="$(tr ' ' '\n' <<<"$ZONES" | grep '^ext-' | tr '\n' ' ' || true)"
+          if [ -z "$external" ]; then result AUDIT R1 "an external zone reaches neither the corporate network nor an internal zone" "no external zone in the cell"; fi
 
       # Environments in sync (R25): the cell runs what Git says - Flux at the head of the fleet and
       # the team repository, everything reconciled - and every cell of the environment is built from
@@ -407,7 +409,7 @@ jobs:
         run: |
           . "$RUNNER_TEMP/lib.sh"
           git clone -q --depth 1 https://github.com/onek8s/aks-fluxcd-platform "$RUNNER_TEMP/fleet"
-          python3 tests/isolation/check-cells-in-sync.py "dev-$EXPOSURE" . "$RUNNER_TEMP/fleet" || echo x >> "$RUNNER_TEMP/failures"
+          python3 tests/isolation/check-cells-in-sync.py "$CELL_PREFIX" . "$RUNNER_TEMP/fleet" || echo x >> "$RUNNER_TEMP/failures"
           for source in $(kubectl get gitrepositories.source.toolkit.fluxcd.io -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}{"\n"}{end}'); do
             repo="$(kubectl -n "${source%%/*}" get gitrepository "${source#*/}" -o json)"
             url="$(jq -r .spec.url <<<"$repo")"; branch="$(jq -r '.spec.ref.branch // "main"' <<<"$repo")"

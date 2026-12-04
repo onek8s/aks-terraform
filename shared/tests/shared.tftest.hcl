@@ -366,36 +366,22 @@ run "the_platform_vault_can_hold_customer_managed_keys" {
   }
 }
 
-run "the_external_exposure_holds_only_external_zones" {
+run "a_zone_is_named_by_its_exposure" {
   command = plan
 
   variables {
-    exposure = "ext"
     isolation_zones = {
-      ext-fi = { exposure = "ext", index = 3 }
-      int-fi = { exposure = "int", index = 1 }
+      ext-fi = { exposure = "int", index = 3 }
     }
   }
 
-  expect_failures = [var.exposure]
-}
-
-run "the_external_exposure_has_no_internal_dns" {
-  command = plan
-
-  variables {
-    exposure           = "ext"
-    internal_dns_zones = ["int-fi.test.contoso.com"]
-  }
-
-  expect_failures = [var.exposure]
+  expect_failures = [var.isolation_zones]
 }
 
 run "a_disabled_country_keeps_its_index_and_gets_nothing" {
   command = plan
 
   variables {
-    exposure = "int"
     isolation_zones = {
       int-fi = { exposure = "int", index = 1 }
       int-se = { exposure = "int", index = 2, enabled = false }
@@ -419,7 +405,6 @@ run "a_disabled_country_gets_no_route_table_but_its_slot_is_still_routed" {
   command = plan
 
   variables {
-    exposure = "int"
     isolation_zones = {
       int-fi = { exposure = "int", index = 1 }
       int-se = { exposure = "int", index = 2, enabled = false }
@@ -447,7 +432,6 @@ run "a_cell_behind_the_hub_firewall" {
   command = plan
 
   variables {
-    exposure = "int"
     isolation_zones = {
       int-fi = { exposure = "int", index = 1 }
     }
@@ -524,11 +508,10 @@ run "a_cell_behind_the_hub_firewall" {
   }
 }
 
-run "an_external_exposure_with_its_zones_plans" {
+run "external_zones_alone_plan" {
   command = plan
 
   variables {
-    exposure              = "ext"
     resource_group_create = true
     isolation_zones = {
       ext-fi = { exposure = "ext", index = 3 }
@@ -542,10 +525,6 @@ run "an_external_exposure_with_its_zones_plans" {
   assert {
     condition     = length(azurerm_network_security_group.cell) == 8
     error_message = "An external cell has the system pool's subnets and the two external zones' nodes, pods and load balancer subnets."
-  }
-  assert {
-    condition     = output.exposure == "ext"
-    error_message = "The stack says which exposure it serves."
   }
 }
 
@@ -609,7 +588,6 @@ run "a_cell_has_pod_subnets_in_a_second_address_space" {
   command = plan
 
   variables {
-    exposure = "int"
     isolation_zones = {
       int-fi = { exposure = "int", index = 1 }
       int-se = { exposure = "int", index = 2 }
@@ -1013,7 +991,6 @@ run "a_disabled_cell_keeps_its_address_space_but_gets_no_network" {
   command = plan
 
   variables {
-    exposure = "int"
     isolation_zones = {
       int-fi = { exposure = "int", index = 1 }
     }

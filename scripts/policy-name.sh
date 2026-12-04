@@ -3,7 +3,7 @@
 # workflows that need a name no variable states - the policy's defaults are the lab's names, and a
 # real estate's policy comes from the NAMING_POLICY environment variable (the Deploy workflow's
 # secret of the same name, see the README, "Naming policy"). The stack's variables file gives the
-# region, the environment and the exposure. Needs terraform; touches no state and no cloud.
+# region and the environment. Needs terraform; touches no state and no cloud.
 #
 #   scripts/policy-name.sh shared/envs/dev.tfvars key_vault platform    # kv-onek8s-gwc-platform
 set -euo pipefail
@@ -22,8 +22,6 @@ terraform -chdir="$work" init -backend=false -input=false >/dev/null
 args=(-var "location=$(tfvar location)" -var "names={ asked = { type = \"$type\", name = \"$name\" } }")
 environment="$(tfvar environment)"
 [ -z "$environment" ] || args+=(-var "environment=$environment")
-exposure="$(tfvar exposure)"
-[ -z "$exposure" ] || args+=(-var "exposure=$exposure")
 if [ -n "${NAMING_POLICY:-}" ]; then
   printf '{"naming": %s}' "$NAMING_POLICY" > "$work/naming.tfvars.json"
   args+=(-var-file="$work/naming.tfvars.json")

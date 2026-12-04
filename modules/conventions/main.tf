@@ -68,10 +68,9 @@ locals {
     { for namespace in var.key_vault_namespaces : "conventions/shared-kv/${namespace}" => { type = "user_assigned_identity", name = "shared-kv-${namespace}" } },
   ))
   filled = {
-    for key, request in local.requests : key => replace(replace(replace(replace(replace(
+    for key, request in local.requests : key => replace(replace(replace(replace(
       lookup(local.templates, request.type, ""),
       "{environment}", coalesce(var.environment, "-")),
-      "{exposure}", coalesce(var.exposure, "-")),
       "{location_code}", coalesce(local.location_code, "-")),
       "{location}", var.location),
     "{name}", coalesce(request.name, "-"))
@@ -92,7 +91,7 @@ locals {
     [for type in keys(var.naming.templates) : "unknown resource type ${type}" if !contains(keys(local.default_templates), type)],
     [for key, request in var.names : "unknown resource type ${request.type} (${key})" if !contains(keys(local.default_templates), request.type)],
     flatten([for type, template in var.naming.templates : [
-      for placeholder in regexall("\\{[^}]*\\}", replace(template, "/\\{(environment|exposure|location|location_code|name)\\}/", "")) :
+      for placeholder in regexall("\\{[^}]*\\}", replace(template, "/\\{(environment|location|location_code|name)\\}/", "")) :
       "unknown placeholder ${placeholder} in the template of ${type}"
     ]]),
     [for location, code in var.naming.location_codes : "location code ${code} of ${location}: 1 to 6 lowercase letters and digits" if !can(regex("^[a-z0-9]{1,6}$", code))],

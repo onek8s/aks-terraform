@@ -611,11 +611,11 @@ build the next one beside it, move the workloads over, destroy the old one. In `
 (`aks-dev-int-stateless-az3`, and `aks-dev-int-stateful` when deployed) and what they share are in one
 resource group, `rg-aks-dev`, in `sub-aks-dev` of the
 [landing zone](https://github.com/onek8s/azure-landing-zone), behind the hub's labfw (`shared/` `hub`).
-They are the **internal** exposure's: the design keeps internal and external workloads in separate
-subscriptions and clusters (decision D52), with the countries as isolation zones inside them - a zone is
-defined for the environment (its vault, DNS and certificate) and run by the cells whose tfvars name it.
-`sub-aks-dev` plays `sub-aks-dev-int`; an external subscription would run `shared/` and the same cluster
-configuration once more with `exposure = "ext"` and the external zones. The one exception is the public zone `onek8s.lol`, which is created once with
+The design keeps internal and external workloads apart at the **isolation zone** only (design v5.4): one
+subscription, one hub Firewall and one set of cells per environment, and a zone's name says its exposure -
+`int-se`, `ext-se`. A zone is defined for the environment (its vault, DNS and certificate) and run by the
+cells whose tfvars name it; an internal and an external zone can share a cell. The lab runs internal zones
+only; its cell keeps the name `aks-dev-int-stateless-az3` (renaming it would build the cluster again). The one exception is the public zone `onek8s.lol`, which is created once with
 the Azure CLI in `rg-onek8s-dns`, outside every state, so that its name servers - which the registrar
 points at - outlive any rebuild.
 
@@ -627,7 +627,7 @@ while they stay. `shared/` is applied first; the clusters look its resources up 
 | --- | --- | --- |
 | Resource group and networks | `rg-aks-dev`; per cell `vnet-dev-int-stateless-az<N>` (`cells`): `address_space` in /24 slots - `snet-system` and per isolation zone (`isolation_zones`) `snet-<zone>-nodes` and `snet-<zone>-ilb` - and `pod_address_space`, a /16 of 100.64.0.0/10 with a /20 per slot - `snet-system-pods`, `snet-<zone>-pods`, delegated to AKS - each behind its own NSG, VNet encryption on; `vnet-aks-dev` for the stateful cluster | Looked up: `resource_group_name`, `virtual_network_name`, `node_subnet_name`, `pod_subnet_name`, `isolation_zones` |
 | Key Vaults | The platform vault `kv-onek8s-gwc-platform` (purge protection, for the customer-managed keys) and one per enabled zone, `kv-onek8s-gwc-<zone>` - both named by the [naming policy](#naming-policy) unless `key_vault_name` / `zone_key_vault_names` name them - with every grant on them: the admin groups' `Key Vault Administrator`, the namespaces' writers and groups | Looked up: `key_vault_name`, `customer_managed_keys` - the cluster's own keys are created in the platform vault |
-| Exposure | `exposure`: `int` in dev - every zone, vault and cell of the stack is of one exposure (OneK8s decision D52: internal and external workloads have a subscription and clusters each); only an internal stack has `internal_dns_zones` (private, linked to every cell's network) | `exposure`: the cluster's zones and managed namespaces are of it; only an internal cluster names `internal_dns_zone_names`, on which external-dns is granted |
+| Exposure | Per zone (`isolation_zones.<zone>.exposure`, the name's first part, validated): the internal zones' `internal_dns_zones` are private, linked to every cell's network | A cell runs zones of either exposure; `internal_dns_zone_names` names the internal zones' private zones, on which external-dns is granted |
 | What a namespace reads the vault as | `id-gwc-dev-shared-kv-<namespace>`, one per namespace, with its read access to its own share | A federated credential named `aks-<cluster>` on each, for the namespace's `key-vault` service account |
 | DNS zone | `onek8s.lol`, public, looked up in `rg-onek8s-dns` (`dns_zone_create = false`, `dns_zone_private = false`). A private zone would be created here and linked to `vnet-aks-dev` | Looked up: `dns_zone_name`. App Routing's managed external-dns runs as `id-gwc-dev-aks-<cluster>-dns`, granted on the zone |
 | Disks of persistent volumes | Created in `rg-aks-dev` by whichever cluster's Azure Disk CSI driver the claim is made in, for the platform's `portable-disk-<zone>` StorageClass, encrypted with the zone's `key-sf-pv-<zone>` through shared/'s disk encryption set `des-dev-sf-<zone>` (`portable_disk_zones`, design section 4.2) | `portable_disks_enabled`: the cluster identity's role `Portable disks (aks-dev-int-stateful)` on the group, for disks and snapshots and reading the zones' disk encryption sets. The stateless clusters - `persistent_storage_enabled = false`, no CSI drivers - have none |
@@ -667,7 +667,7 @@ aks-fluxcd-platform's README, "Moving a workload to another cluster".
 
 The names of what these stacks create come from a **naming policy** (`naming`, in
 [`modules/conventions`](modules/conventions/)): one template per resource type, filled in from the
-**location**, the **exposure**, the **environment** and what tells the resource from the others of
+**location**, the **environment** and what tells the resource from the others of
 its type. Its defaults are the lab's names, so the lab's tfvars name almost nothing:
 
 | Type | Default template | The lab's (dev, int, germanywestcentral) |
@@ -683,7 +683,7 @@ its type. Its defaults are the lab's names, so the lab's tfvars name almost noth
 | `consumption_budget` | `budget-{environment}` | `budget-dev` |
 | `ai_services` | `ais-onek8s-{environment}-{name}` | `ais-onek8s-dev-agents` |
 
-The placeholders are `{environment}`, `{exposure}` (empty without one), `{location}`,
+The placeholders are `{environment}`, `{location}`,
 `{location_code}` (the region's short code, `naming.location_codes` over the built-in list),
 and `{name}`. An empty placeholder leaves no stray hyphen; a
 registry name loses everything but letters and digits; every name is checked against its type's Azure
@@ -703,7 +703,7 @@ name the next vault will take. Keep the policy as JSON outside Git and give it t
 {
   "templates": {
     "key_vault": "kv-<prefix>-{location_code}-{environment}-{name}",
-    "container_registry": "cr<prefix>{location_code}{environment}{exposure}"
+    "container_registry": "cr<prefix>{location_code}{environment}"
   },
   "location_codes": { "germanywestcentral": "dewc" }
 }
@@ -732,7 +732,8 @@ which zone and which pod a flow comes from (design section 5.2). Node subnet mod
 
 `zone_node_pools` gives each zone four classic node pools per generation - `<country><generation>`,
 `...spot`, `...arm`, `...armspot` (`se1`, `se1spot`, `se1arm`, `se1armspot` for int-se in generation 1:
-AKS allows 12 characters, and the exposure is the cluster's own) - from 0 nodes in the cell's availability
+AKS allows 12 characters; an external zone's pools carry an `e` in front of the country, `ese1`, so
+`int-se` and `ext-se` never collide in one cell) - from 0 nodes in the cell's availability
 zone, labelled and tainted `platform/zone=<zone>` (and `platform/capacity=spot` on the spot pools), which
 the platform's placement mutations target, and labelled `platform/node-generation`. The cluster autoscaler
 takes the `priority` expander; the Flux repository's `infrastructure/autoscaler-priority` ConfigMap puts
@@ -811,7 +812,6 @@ The `dev` stateless clusters are the design's cells. Beyond the [zone node pools
 
 | Variable | What it does | Design |
 | --- | --- | --- |
-| `exposure` | `int` or `ext`: internal and external workloads never share a cluster (decision D52), so every zone and every managed namespace's `platform/zone` is of the cluster's exposure, and only an internal cluster writes the internal zones' private DNS - validated at plan. The Flux repository is told it as `cluster_exposure`. The `dev` cells are internal | sections 3.1, 3.2 |
 | `isolation_zones` | Each zone's node and pod subnets in the cell's network, so a zone's nodes and pods are in the zone's subnets behind the zone's NSG and route table | sections 2.1, 2.3, 2.4 |
 | `advanced_networking` | Advanced Container Networking Services, **off by default** (`null`, design D80: the hub firewall decides egress, Cilium keeps layer 3 and 4 rules in the cluster). An object turns on Hubble (`observability`), FQDN network policies (`advancedNetworkPolicies: FQDN`) and eBPF host routing (`accelerationMode: BpfVeth`) - which the design does not take (section 5.1). eBPF host routing is sent in the create request - AKS refuses it for a running cluster, even one with only its own iptables rules - through the AVM module's `network_profile.advanced_networking.performance` input (0.8.5 and later); changing it means building the cell again. Needs Azure Linux 3.0 or Ubuntu 24.04 on every node - a check says so | section 5.1 |
 | `customer_managed_keys` | `key-<cluster>-kms` for KMS etcd encryption and `key-<cluster>-disk` for the disk encryption set of every node's OS disk, in the platform vault - see [`encryption.tf`](encryption.tf). Only at creation: a cluster built without them is built again | section 4.2 |
@@ -881,7 +881,7 @@ Flux [post-build variables][postbuild], so they are never copied into it by hand
 | `key_vault_url`, `key_vault_url_<namespace>`, `key_vault_client_id_<namespace>` | The platform vault, each namespace's vault, and for each namespace with a share the identity its `key-vault` service account reads it as - the namespace's hyphens as underscores, `key_vault_client_id_int_fi_gateway`. |
 | `dns_zone_name`, `dns_zone_id` | The zone of `dns_zone_name`, and its resource ID. |
 | `dns_identity_client_id` | The identity App Routing's managed external-dns writes the zones as. |
-| `cluster_exposure`, `internal_dns_zone_ids` | The cluster's exposure (D52) and, for an internal cluster, the internal zones' Private DNS zones as a YAML flow sequence of resource IDs in single quotes (Flux drops the source's quotes before it substitutes, so the ConfigMap keeps a string). |
+| `internal_dns_zone_ids` | The internal zones' Private DNS zones as a YAML flow sequence of resource IDs in single quotes (Flux drops the source's quotes before it substitutes, so the ConfigMap keeps a string). |
 | `image_verification_client_id`, `image_signing_certificate_name`, `image_signing_subject`, `container_registry_login_server` | With `image_integrity_enabled`: what Ratify verifies with. |
 | `cluster_name`, `azure_tenant_id` | Always sent. |
 

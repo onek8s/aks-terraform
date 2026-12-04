@@ -17,12 +17,6 @@ variable "environment" {
   description = "The environment, such as `dev`, for the names of its shared resources. Null for none."
 }
 
-variable "exposure" {
-  type        = string
-  default     = null
-  description = "The exposure, `int` or `ext` (OneK8s design D52), for the names that carry it. Null for none: the `{exposure}` placeholder is then empty."
-}
-
 variable "naming" {
   type = object({
     templates      = optional(map(string), {})
@@ -35,7 +29,6 @@ over the defaults (local.default_templates, local.location_codes), which are the
 policy states only where it departs from them. A template is a resource name with placeholders:
 
   `{environment}`   the environment (`dev`)
-  `{exposure}`      the exposure (`int`, `ext`), empty without one
   `{location}`      the Azure region (`germanywestcentral`)
   `{location_code}` the region's short code (`gwc`, from location_codes)
   `{name}`          what tells this resource from the others of its type (`platform`, a zone, a cell)

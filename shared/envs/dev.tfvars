@@ -1,5 +1,5 @@
-# The dev environment's shared resources of the internal exposure (OneK8s design decision D52:
-# internal and external workloads have a subscription and clusters each): what its clusters -
+# The dev environment's shared resources (OneK8s design v5.3: one subscription and one set of cells per
+# environment, internal and external isolation zones side by side): what its clusters -
 # aks-dev-int-stateless-az3 (envs/dev-int-stateless-az3.tfvars) and aks-dev-int-stateful
 # (envs/dev-int-stateful.tfvars) - all use, in a state of its own. Applied first - the clusters
 # look all of this up by name.
@@ -8,13 +8,11 @@
 #   terraform apply -var-file=envs/dev.tfvars
 #
 # The subscription is sub-aks-dev of the OneK8s build tenant, which onek8s/azure-landing-zone
-# places in the `corp` landing zone; it plays sub-aks-dev-int since 2026-10-15 (before, sub-aks-dev-ext
-# in swedencentral). The lab has no external subscription now: that would be this configuration
-# applied once more, with exposure = "ext" and the external zones, in sub-aks-dev-ext. Everything
-# below starts from an empty subscription: the resource group and the network are created here too.
+# places in the `corp` landing zone (since 2026-10-15; before, it held the external zones in swedencentral). An
+# external zone joins isolation_zones below, in the same cells. Everything below starts from an empty
+# subscription: the resource group and the network are created here too.
 
 environment = "dev"
-exposure    = "int"
 location    = "germanywestcentral"
 
 # Names come from the naming policy (variable `naming`, modules/conventions): its defaults are the lab's
@@ -54,9 +52,9 @@ private_endpoints = {
   }
 }
 
-# The isolation zones (OneK8s design, "Isolation zone") of the internal exposure: the internal
-# workloads of Finland and Sweden. The external ones (ext-fi index 3, ext-se index 4) belong to the
-# external subscription and its clusters; their indexes stay reserved. Each has its own address
+# The isolation zones (OneK8s design, "Isolation zone"), `<exposure>-<country>`: the lab runs the internal
+# workloads of Finland and Sweden. The external ones (ext-fi index 3, ext-se index 4) would join here, in the same
+# cells; their indexes stay reserved. Each has its own address
 # range in every cell, its own node and pod subnets and node pools, its own Key Vault, gateway and External
 # Secrets Operator. `index` is the zone's slot in each cell's address spaces and never changes.
 #
@@ -82,8 +80,8 @@ cells = {
 }
 
 # The landing zone's hub (azure-landing-zone network mode labfw): every cell is peered with it, sends
-# 0.0.0.0/0 to labfw at 10.0.1.4 - the stand-in for the hub's Azure Firewall, enforcing the internal
-# exposure's Firewall Policy - and uses labfw's DNS proxy. The internal zones' private DNS is linked
+# 0.0.0.0/0 to labfw at 10.0.1.4 - the stand-in for the hub's Azure Firewall, enforcing the platform's
+# Firewall Policy - and uses labfw's DNS proxy. The internal zones' private DNS is linked
 # to the hub too. The cells' clusters egress through it (outbound type userDefinedRouting).
 hub = {
   virtual_network_id = "/subscriptions/56b07081-ca7e-4343-b000-bc0998a8c347/resourceGroups/rg-hub-germanywestcentral/providers/Microsoft.Network/virtualNetworks/vnet-hub-germanywestcentral"
@@ -124,7 +122,7 @@ container_registry_create = true
 # Basic, on its public endpoint with Entra ID only (the default below prd, design D62, 2026-10-16): a
 # private endpoint needs Premium, about 1.7 USD a day against Basic's 0.2 - prd's registry alone is
 # Premium and private. The hub firewall lets the cells reach the public endpoint and its storage
-# (azure-landing-zone `container_registry` of the exposure).
+# (azure-landing-zone `container_registry` of the environment).
 
 # The images the registry builds itself, from the apps' public repositories at a pinned commit.
 # Releasing an image is adding its tag here.

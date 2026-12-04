@@ -340,30 +340,6 @@ DESCRIPTION
   }
 }
 
-variable "exposure" {
-  type        = string
-  default     = null
-  description = <<DESCRIPTION
-The exposure these shared resources serve - OneK8s design decision D52: `int` or `ext`. Internal and
-external workloads have a subscription and clusters each, so one apply of this configuration serves
-the clusters of one exposure in its subscription: every isolation zone is of that exposure, only an
-internal one has internal_dns_zones. Null checks nothing.
-DESCRIPTION
-
-  validation {
-    condition     = var.exposure == null || contains(["int", "ext"], coalesce(var.exposure, "-"))
-    error_message = "exposure must be int or ext."
-  }
-  validation {
-    condition     = var.exposure == null || alltrue([for zone in values(var.isolation_zones) : zone.exposure == var.exposure])
-    error_message = "Every isolation zone must be of the exposure these resources serve: internal and external zones never share a subscription or a cluster (design decision D52)."
-  }
-  validation {
-    condition     = var.exposure != "ext" || length(var.internal_dns_zones) == 0
-    error_message = "The external exposure has no internal zones' private DNS (design decision D52)."
-  }
-}
-
 variable "isolation_zones" {
   type = map(object({
     exposure = string
@@ -373,7 +349,8 @@ variable "isolation_zones" {
   default     = {}
   description = <<DESCRIPTION
 The isolation zones - OneK8s design, "Isolation zone" - keyed by name (`int-fi`, `ext-se`):
-`exposure` `int` (reached from the corporate network) or `ext` (from the internet), and `index`, the
+`exposure` `int` (reached from the corporate network) or `ext` (from the internet) - the zone's alone: internal
+and external zones share the environment's subscription and cells (design v5.4) - and `index`, the
 zone's /24 in each cell's address space (1 to 14; 0 is the system pool's, 15 is reserved). A zone's index never
 changes once it is in use - a new country's zones take new ones.
 
@@ -385,8 +362,8 @@ DESCRIPTION
   nullable    = false
 
   validation {
-    condition     = alltrue([for zone in values(var.isolation_zones) : contains(["int", "ext"], zone.exposure)])
-    error_message = "An isolation zone's exposure must be int or ext."
+    condition     = alltrue([for name, zone in var.isolation_zones : contains(["int", "ext"], zone.exposure) && startswith(name, "${zone.exposure}-")])
+    error_message = "An isolation zone's exposure must be int or ext, and its name <exposure>-<country>. Internal and external zones share the environment's cells (design v5.4)."
   }
   validation {
     condition     = length(distinct([for zone in values(var.isolation_zones) : zone.index])) == length(var.isolation_zones)
@@ -677,7 +654,7 @@ variable "naming" {
   default     = {}
   description = <<DESCRIPTION
 The estate's naming policy (modules/conventions, variable `naming`): a template per resource type
-with the placeholders `{environment}`, `{exposure}`, `{location}`, `{location_code}` and `{name}`,
+with the placeholders `{environment}`, `{location}`, `{location_code}` and `{name}`,
 merged over the defaults - the lab's names - and the regions' short codes. Every name this
 configuration makes comes from it, unless a variable names the resource itself. The clusters' stacks
 take the same policy, so they look up what this one created. A real estate's policy stays out of the

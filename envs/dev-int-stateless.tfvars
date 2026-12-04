@@ -41,9 +41,6 @@ kubernetes_version = "1.36"
 resource_group_name = "rg-aks-dev"
 node_subnet_name    = "snet-system"
 
-# The internal exposure (design D52): the internal zones only; sub-aks-dev plays sub-aks-dev-int.
-exposure = "int"
-
 # The environment's platform Key Vault, created by shared/: the gateways' certificates, the Grafana
 # Cloud credentials - and each cluster's customer-managed keys, created in it (design section 4.2):
 # key-<cluster>-kms for the secrets in etcd, key-<cluster>-disk for every node's OS disk (encryption

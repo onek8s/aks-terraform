@@ -45,8 +45,7 @@ variable "naming" {
   description = <<DESCRIPTION
 The estate's naming policy (modules/conventions, variable `naming`) - the same as shared/'s, so the
 cluster finds the environment's shared identities under the names shared/ gave them: a template per
-resource type with the placeholders `{environment}`, `{exposure}`, `{location}`, `{location_code}`
-and `{name}`, merged over the defaults (the lab's names), and the regions' short codes. Here
+resource type with the placeholders `{environment}`, `{location}`, `{location_code}` and `{name}`, merged over the defaults (the lab's names), and the regions' short codes. Here
 it names the cluster's identities (`user_assigned_identity`; the namespaces' and external-dns's
 add `-kv-<namespace>` and `-dns`) and its disk encryption set. The cluster's own name and the names of
 what it looks up are stated in their variables. A real estate's policy stays out of the repository -
@@ -641,10 +640,6 @@ DESCRIPTION
     condition     = !var.portable_disks_enabled || length(var.portable_disk_zones) > 0
     error_message = "portable_disks_enabled needs portable_disk_zones: every portable disk is encrypted with its isolation zone's key (design section 4.2), so a class exists per zone."
   }
-  validation {
-    condition     = var.exposure == null || alltrue([for zone in var.portable_disk_zones : startswith(zone, "${coalesce(var.exposure, "-")}-")])
-    error_message = "Every zone of portable_disk_zones must be of the cluster's exposure (design decision D52)."
-  }
 }
 
 variable "private_cluster_public_fqdn_enabled" {
@@ -778,32 +773,6 @@ DESCRIPTION
   }
 }
 
-variable "exposure" {
-  type        = string
-  default     = null
-  description = <<DESCRIPTION
-The cluster's exposure - OneK8s design decision D52: `int` for internal workloads, `ext` for external
-ones. Internal and external workloads never share a cluster (or a subscription), so every isolation
-zone of the cluster is one of its exposure (`<exposure>-<country>`), an application namespace's
-`platform/zone` label names one of them, and only an internal cluster keeps records in the internal
-zones' private DNS (internal_dns_zone_names). Told to the Flux repository as `cluster_exposure`.
-Null states no exposure and checks nothing (a cluster outside the zone layout).
-DESCRIPTION
-
-  validation {
-    condition     = var.exposure == null || contains(["int", "ext"], coalesce(var.exposure, "-"))
-    error_message = "exposure must be int or ext."
-  }
-  validation {
-    condition     = var.exposure == null || alltrue([for zone in keys(var.isolation_zones) : startswith(zone, "${coalesce(var.exposure, "-")}-")])
-    error_message = "Every isolation zone of the cluster must be of its exposure (`<exposure>-<country>`): internal and external zones never share a cluster (design decision D52)."
-  }
-  validation {
-    condition     = var.exposure != "ext" || length(var.internal_dns_zone_names) == 0
-    error_message = "An external cluster keeps no records in the internal zones' private DNS (design decision D52)."
-  }
-}
-
 variable "isolation_zones" {
   type = map(object({
     node_subnet_name = string
@@ -811,10 +780,10 @@ variable "isolation_zones" {
   }))
   default     = {}
   description = <<DESCRIPTION
-The isolation zones of a stateless cell - OneK8s design section 2.3 - keyed by zone (`ext-fi`): the
-subnet of virtual_network_name each zone's node pools (zone_node_pools) join, and the one their pods take
-addresses of (shared/'s `snet-<zone>-nodes` and `snet-<zone>-pods`). The cluster is granted the whole
-virtual network. All of one exposure (`exposure`).
+The isolation zones of a stateless cell - OneK8s design section 2.3 - keyed by zone (`<exposure>-<country>`:
+`int-fi`, `ext-fi`): the subnet of virtual_network_name each zone's node pools (zone_node_pools) join, and the one
+their pods take addresses of (shared/'s `snet-<zone>-nodes` and `snet-<zone>-pods`). The cluster is granted the whole
+virtual network. Internal and external zones share the cell (design v5.4): the exposure is the zone's alone.
 DESCRIPTION
   nullable    = false
 }
@@ -890,15 +859,15 @@ DESCRIPTION
   }
   validation {
     condition = var.zone_node_pools == null || alltrue([
-      for zone in keys(var.isolation_zones) : can(regex("^[a-z][a-z0-9]{0,3}$", element(split("-", zone), length(split("-", zone)) - 1)))
+      for zone in keys(var.isolation_zones) : can(regex("^[a-z][a-z0-9]{0,3}$", "${startswith(zone, "ext-") ? "e" : ""}${element(split("-", zone), length(split("-", zone)) - 1)}"))
     ])
-    error_message = "With zone_node_pools, every zone must end in a country of 1 to 4 lowercase letters or digits (`int-se`), the start of its pools' names: AKS allows 12 characters, `<country><generation>armspot`."
+    error_message = "With zone_node_pools, every zone must end in a country of 1 to 4 lowercase letters or digits (`int-se`), 1 to 3 for an external zone (`ext-se`, whose pools are `ese1`, ...), the start of its pools' names: AKS allows 12 characters, `<country><generation>armspot`."
   }
   validation {
     condition = var.zone_node_pools == null || length(distinct([
-      for zone in keys(var.isolation_zones) : element(split("-", zone), length(split("-", zone)) - 1)
+      for zone in keys(var.isolation_zones) : "${startswith(zone, "ext-") ? "e" : ""}${element(split("-", zone), length(split("-", zone)) - 1)}"
     ])) == length(var.isolation_zones)
-    error_message = "With zone_node_pools, no two zones of a cluster may end in the same country: it names their pools."
+    error_message = "With zone_node_pools, no two zones of a cluster may end in the same country but an internal and an external one (`int-se`, `ext-se`): it names their pools."
   }
 }
 

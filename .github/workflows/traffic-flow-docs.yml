@@ -22,8 +22,8 @@ on:
   workflow_dispatch:
     inputs:
       spoke:
-        description: "The exposure to document: <env>-<exposure>"
-        default: "dev-int"
+        description: "The environment to document (its hub Firewall's rule files), e.g. dev"
+        default: "dev"
       dry_run:
         description: "Generate the pages and print the findings only; no model, no pull request"
         type: boolean
@@ -46,9 +46,9 @@ jobs:
     steps:
       - name: Check the inputs
         env:
-          SPOKE: ${{ inputs.spoke || 'dev-int' }}
+          SPOKE: ${{ inputs.spoke || 'dev' }}
         run: |
-          [[ "$SPOKE" =~ ^[a-z0-9]+-[a-z0-9]+$ ]] || { echo "::error::spoke must be <env>-<exposure>, e.g. dev-int"; exit 1; }
+          [[ "$SPOKE" =~ ^[a-z0-9]+$ ]] || { echo "::error::spoke must be the environment, e.g. dev"; exit 1; }
 
       - uses: actions/checkout@v7
 
@@ -85,7 +85,7 @@ jobs:
           AKS_AGENT_PLATFORM: aks-ai-agents/config/onek8s-dev.yaml
           AKS_AGENT_ENV: dev
           AKS_AGENT_GITHUB_TOKEN: ${{ secrets.GH_OWNER }}
-          SPOKE: ${{ inputs.spoke || 'dev-int' }}
+          SPOKE: ${{ inputs.spoke || 'dev' }}
         run: |
           set -euo pipefail
           aks-agent docs traffic --spoke "$SPOKE" --github \
@@ -128,7 +128,7 @@ jobs:
           AKS_AGENT_ENV: dev
           AKS_AGENT_DESIGN: ${{ github.workspace }}/onek8s.github.io
           AKS_AGENT_GITHUB_TOKEN: ${{ secrets.GH_OWNER }}
-          SPOKE: ${{ inputs.spoke || 'dev-int' }}
+          SPOKE: ${{ inputs.spoke || 'dev' }}
         run: |
           set -euo pipefail
           aks-agent run documentation-agent --task "Update the traffic flow documentation of the spoke $SPOKE: call traffic_flow_docs with spoke $SPOKE, explain its findings and open the pull request as your instructions say. The platform's own run already found $(sed -n 's/^\(.*\)applications of.*/\1/p' "$RUNNER_TEMP/generate.txt" | head -1)applications and ${{ steps.generate.outputs.findings }} findings." | tee "$RUNNER_TEMP/result.txt"

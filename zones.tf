@@ -69,7 +69,8 @@ data "azurerm_subnet" "zone_pods" {
 # first.
 #
 # A pool is named `<country><generation><kind>` - `se1`, `se1spot`, `se1arm`, `se1armspot` for the zone
-# int-se in generation 1: AKS allows 12 characters, and the exposure is the cluster's own (D52). Two
+# int-se in generation 1, `ese1`, ... for ext-se (design v5.4: internal and external zones share the cell, so an
+# external zone's pools carry an `e` in front; an internal zone's kept their names): AKS allows 12 characters. Two
 # generations side by side are the blue/green upgrade of a zone's nodes (design section 3.6): the new one
 # is added at its own Kubernetes version and settings, the old one is marked retiring - tainted
 # `platform/retiring=true:NoSchedule`, so no new pod lands on it, the pods it runs stay, and the
@@ -88,8 +89,9 @@ locals {
     "armspot" = { arch = "arm64", spot = true }
   }
 
-  # The zone's part of a pool name: its country, the last segment of `<exposure>-<country>`.
-  zone_node_pool_prefixes = { for zone in keys(var.isolation_zones) : zone => element(split("-", zone), length(split("-", zone)) - 1) }
+  # The zone's part of a pool name: its country, the last segment of `<exposure>-<country>`, with an `e` in front
+  # for an external zone.
+  zone_node_pool_prefixes = { for zone in keys(var.isolation_zones) : zone => "${startswith(zone, "ext-") ? "e" : ""}${element(split("-", zone), length(split("-", zone)) - 1)}" }
 
   # Every zone's generations: those that name it, or name no zone.
   zone_node_pool_generations = var.zone_node_pools == null ? {} : {
@@ -254,9 +256,6 @@ locals {
     # gets the quotes from the value and keeps a string; its own substitution then yields the list.
     length(data.azurerm_private_dns_zone.internal) == 0 ? {} : {
       internal_dns_zone_ids = "'[${join(",", [for zone in values(data.azurerm_private_dns_zone.internal) : zone.id])}]'"
-    },
-    var.exposure == null ? {} : {
-      cluster_exposure = var.exposure
     },
   )
 }
