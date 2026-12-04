@@ -47,6 +47,11 @@ private_endpoints = {
   dns_zone_resource_group_id = "/subscriptions/56b07081-ca7e-4343-b000-bc0998a8c347/resourceGroups/rg-hub-dns-germanywestcentral"
   state_storage_account_id   = "/subscriptions/3b9f032a-0165-4b8c-9e1e-d7a664c661a8/resourceGroups/rg-aks-dev-tfstate/providers/Microsoft.Storage/storageAccounts/stonek8sdevtfstate"
   public_network_access      = false
+  # Each zone's own private endpoint subnet (design section 3.1): its vault's endpoint, behind the zone's NSG
+  zone_address_prefixes = {
+    int-fi = "172.20.2.64/28"
+    int-se = "172.20.2.80/28"
+  }
 }
 
 # The isolation zones (OneK8s design, "Isolation zone") of the internal exposure: the internal
