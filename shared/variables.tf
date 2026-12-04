@@ -576,6 +576,12 @@ variable "private_endpoints" {
     # false: no public network access to the vaults, the registry (Premium: prd), Foundry, the state account and
     # the Log Analytics workspace (in the landing zone's Azure Monitor Private Link scope)
     public_network_access = optional(bool, true)
+    # Per isolation zone, the address prefix of its own private endpoint subnet `snet-<zone>-pe` (design 3.1): the
+    # zone's vault's endpoint goes there, not into subnet_name. A zone not listed keeps its endpoint in subnet_name.
+    zone_address_prefixes = optional(map(string), {})
+    # Per zone, the prefixes of this network that may reach the zone's endpoints directly (the stateful cluster's
+    # nodes of the zone): the rest of the network is denied by the subnet's NSG
+    zone_allowed_prefixes = optional(map(list(string)), {})
   })
   default     = null
   description = <<DESCRIPTION
@@ -592,6 +598,18 @@ DESCRIPTION
   validation {
     condition     = var.private_endpoints == null || can(cidrhost(try(var.private_endpoints.address_prefix, ""), 0))
     error_message = "private_endpoints.address_prefix must be a CIDR range."
+  }
+  validation {
+    condition = var.private_endpoints == null || alltrue([
+      for zone, prefix in try(var.private_endpoints.zone_address_prefixes, {}) : contains([for z, s in var.isolation_zones : z if s.enabled], zone) && can(cidrhost(prefix, 0))
+    ])
+    error_message = "private_endpoints.zone_address_prefixes maps enabled isolation_zones to CIDR ranges."
+  }
+  validation {
+    condition = var.private_endpoints == null || alltrue([
+      for zone in keys(try(var.private_endpoints.zone_allowed_prefixes, {})) : contains(keys(try(var.private_endpoints.zone_address_prefixes, {})), zone)
+    ])
+    error_message = "private_endpoints.zone_allowed_prefixes names zones of zone_address_prefixes only."
   }
 }
 
