@@ -52,11 +52,15 @@ dns_zone_private             = false
 dns_zone_resource_group_name = "rg-onek8s-dns"
 
 # Persistent storage - the CSI drivers and the snapshot controller, off in a stateless cell - and the
-# disks of the platform's `portable-disk` StorageClass in resource_group_name rather than the node
+# disks of the platform's `portable-disk-<zone>` StorageClasses in resource_group_name rather than the node
 # resource group, so they outlive this cluster. The cluster identity is granted a role of its own for
-# disks there, and nothing else.
+# disks there (and for reading the zones' disk encryption sets), and nothing else. Each zone's disks
+# are encrypted with the zone's own key `key-sf-pv-<zone>` (design section 4.2), whose disk encryption
+# set shared/ creates: list the zone in shared/envs/dev.tfvars `portable_disk_zones` and apply
+# dev-shared before this cluster's first apply. int-fi: the `example` team's int-fi-example.
 persistent_storage_enabled = true
 portable_disks_enabled     = true
+portable_disk_zones        = ["int-fi"]
 
 # SHARED. The environment's container registry, created by shared/ and looked up here - not part of
 # the landing zone. The kubelet pulls the images from it as this cluster's identity, with AcrPull -

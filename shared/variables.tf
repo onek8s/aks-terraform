@@ -667,3 +667,27 @@ repository - see the README, "Naming policy".
 DESCRIPTION
   nullable    = false
 }
+
+variable "portable_disk_zones" {
+  type        = list(string)
+  default     = []
+  description = <<DESCRIPTION
+The isolation zones whose persistent volumes - the platform's `portable-disk-<zone>` StorageClasses,
+in a cluster with storage (the stateful cluster, design sections 3.1 and 4.2) - are encrypted with a
+key of the zone's own: per zone `key-sf-pv-<zone>` in the platform vault and the disk encryption set
+over it (`des-<environment>-sf-<zone>` by the naming policy). They are the environment's, not a
+cluster's: a portable disk outlives its cluster, and so must its key. A cluster's
+`portable_disk_zones` names the zones it makes classes for; each must be listed here, applied first.
+Needs `key_vault_purge_protection_enabled`.
+DESCRIPTION
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for zone in var.portable_disk_zones : contains([for zone, z in var.isolation_zones : zone if z.enabled], zone)])
+    error_message = "portable_disk_zones names enabled isolation_zones only."
+  }
+  validation {
+    condition     = length(var.portable_disk_zones) == 0 || var.key_vault_purge_protection_enabled
+    error_message = "portable_disk_zones needs key_vault_purge_protection_enabled: Azure refuses a disk encryption set over a key from a vault without purge protection."
+  }
+}

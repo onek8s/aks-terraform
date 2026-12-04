@@ -619,6 +619,34 @@ DESCRIPTION
   }
 }
 
+variable "portable_disk_zones" {
+  type        = list(string)
+  default     = []
+  description = <<DESCRIPTION
+The isolation zones the cluster makes a `portable-disk-<zone>` StorageClass for (aks-fluxcd-platform
+infrastructure/storage, applied once per zone): each zone's persistent volumes are encrypted with the
+zone's own key - OneK8s design section 4.2 - through its disk encryption set, which shared/ creates
+for the environment (its `portable_disk_zones`, applied first) and this configuration looks up and
+hands to the Flux repository as `portable_disk_encryption_set_id_<zone>`. A zone's namespaces may
+claim only their zone's class (the landing zone's `portable-storage-only`). Needs
+`portable_disks_enabled`, which needs at least one zone.
+DESCRIPTION
+  nullable    = false
+
+  validation {
+    condition     = length(var.portable_disk_zones) == 0 || var.portable_disks_enabled
+    error_message = "portable_disk_zones needs portable_disks_enabled."
+  }
+  validation {
+    condition     = !var.portable_disks_enabled || length(var.portable_disk_zones) > 0
+    error_message = "portable_disks_enabled needs portable_disk_zones: every portable disk is encrypted with its isolation zone's key (design section 4.2), so a class exists per zone."
+  }
+  validation {
+    condition     = var.exposure == null || alltrue([for zone in var.portable_disk_zones : startswith(zone, "${coalesce(var.exposure, "-")}-")])
+    error_message = "Every zone of portable_disk_zones must be of the cluster's exposure (design decision D52)."
+  }
+}
+
 variable "private_cluster_public_fqdn_enabled" {
   type        = bool
   default     = true

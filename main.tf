@@ -10,10 +10,14 @@ module "conventions" {
   key_vault_namespaces = local.key_vault_namespaces
   # The cluster's own resources' names (naming policy, var.naming): its identity - the cluster's name
   # without the environment, which the template puts back where it wants it - and its disk encryption set.
-  names = {
+  names = merge({
     identity            = { type = "user_assigned_identity", name = local.identity_name_part }
     disk_encryption_set = { type = "disk_encryption_set", name = var.name }
-  }
+    }, {
+    # The environment's persistent volume keys' disk encryption sets, one per zone of
+    # portable_disk_zones - shared/ creates them under the same names (portable_disks.tf there).
+    for zone in var.portable_disk_zones : "portable_disk_encryption_set/${zone}" => { type = "disk_encryption_set", name = "${local.environment}-sf-${zone}" }
+  })
 }
 
 data "azurerm_resource_group" "this" {
@@ -363,7 +367,8 @@ resource "azurerm_role_assignment" "external_dns" {
 # resource_group_name holds the environment's other cluster too, its identities and the shared Key
 # Vault, and Contributor - what Microsoft documents for a disk outside the node resource group -
 # would let one cluster change all of them. Attaching a disk is a write on the node's VM, which AKS
-# has granted already.
+# has granted already. Reading a disk encryption set is what creating a disk over it takes: each
+# zone's class names the zone's set (portable_disk_zones), which shared/ keeps in the same group.
 resource "azurerm_role_definition" "portable_disks" {
   count = var.portable_disks_enabled ? 1 : 0
 
@@ -374,12 +379,21 @@ resource "azurerm_role_definition" "portable_disks" {
   permissions {
     actions = [
       "Microsoft.Compute/disks/*",
+      "Microsoft.Compute/diskEncryptionSets/read",
       "Microsoft.Compute/snapshots/*",
       "Microsoft.Resources/subscriptions/resourceGroups/read",
     ]
   }
 
   assignable_scopes = [data.azurerm_resource_group.this.id]
+}
+
+# Each zone's persistent volume key's disk encryption set, created by shared/ (portable_disk_zones).
+data "azurerm_disk_encryption_set" "portable_disks" {
+  for_each = var.portable_disks_enabled ? toset(var.portable_disk_zones) : toset([])
+
+  name                = module.conventions.names["portable_disk_encryption_set/${each.key}"]
+  resource_group_name = var.resource_group_name
 }
 
 resource "azurerm_role_assignment" "portable_disks" {

@@ -1323,3 +1323,51 @@ run "a_team_namespace_gets_the_webhook_token_in_its_share" {
     error_message = "The example namespace should get the webhook token in its own share of the vault."
   }
 }
+
+# The stateful cluster's persistent volumes (design section 4.2): a key and a disk encryption set per
+# zone, the environment's - they outlive any cluster.
+run "a_portable_disk_zone_gets_its_own_key_and_encryption_set" {
+  command = plan
+
+  variables {
+    isolation_zones                    = { ext-fi = { exposure = "ext", index = 3 }, ext-se = { exposure = "ext", index = 4 } }
+    portable_disk_zones                = ["ext-fi"]
+    key_vault_purge_protection_enabled = true
+  }
+
+  assert {
+    condition     = keys(azurerm_key_vault_key.portable_disks) == ["ext-fi"] && azurerm_key_vault_key.portable_disks["ext-fi"].name == "key-sf-pv-ext-fi"
+    error_message = "Only the listed zone gets its persistent volume key, key-sf-pv-<zone>."
+  }
+  assert {
+    condition     = azurerm_disk_encryption_set.portable_disks["ext-fi"].name == "des-test-sf-ext-fi" && azurerm_disk_encryption_set.portable_disks["ext-fi"].auto_key_rotation_enabled
+    error_message = "The zone's disk encryption set is des-<environment>-sf-<zone> and follows the key's rotation."
+  }
+  assert {
+    condition     = azurerm_role_assignment.portable_disks_key["ext-fi"].role_definition_name == "Key Vault Crypto Service Encryption User"
+    error_message = "The set's identity may use the zone's key."
+  }
+}
+
+run "portable_disk_zones_need_purge_protection" {
+  command = plan
+
+  variables {
+    isolation_zones     = { ext-fi = { exposure = "ext", index = 3 } }
+    portable_disk_zones = ["ext-fi"]
+  }
+
+  expect_failures = [var.portable_disk_zones]
+}
+
+run "portable_disk_zones_are_isolation_zones" {
+  command = plan
+
+  variables {
+    isolation_zones                    = { ext-fi = { exposure = "ext", index = 3 } }
+    portable_disk_zones                = ["ext-se"]
+    key_vault_purge_protection_enabled = true
+  }
+
+  expect_failures = [var.portable_disk_zones]
+}

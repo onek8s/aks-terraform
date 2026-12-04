@@ -87,3 +87,8 @@ output "names" {
     error_message = "The naming policy makes names Azure refuses: ${join(", ", concat(module.conventions.invalid_names, module.endpoint_names.invalid_names))}. Change the type's template in naming.templates."
   }
 }
+
+output "portable_disk_encryption_set_ids" {
+  description = "Per zone of portable_disk_zones, the disk encryption set over its persistent volume key `key-sf-pv-<zone>`."
+  value       = { for zone, set in azurerm_disk_encryption_set.portable_disks : zone => set.id }
+}
