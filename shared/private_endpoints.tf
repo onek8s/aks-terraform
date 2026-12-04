@@ -29,10 +29,16 @@ locals {
     ]
   } : {}
 
-  # key => the service and its sub-resource
+  # The zones with a private endpoint subnet of their own, snet-<zone>-pe (design section 3.1): what belongs to
+  # one zone has its endpoint there, behind the zone's NSG; what belongs to the environment stays in subnet_name.
+  zone_private_endpoint_subnets = !local.private_endpoints ? {} : {
+    for zone, prefix in var.private_endpoints.zone_address_prefixes : zone => prefix if contains(keys(local.isolation_zones), zone)
+  }
+
+  # key => the service, its sub-resource and its zone (null: the shared subnet)
   private_endpoint_targets = !local.private_endpoints ? {} : merge(
     { "kv-platform" = { id = azurerm_key_vault.this.id, name = azurerm_key_vault.this.name, subresource = "vault" } },
-    { for zone, vault in azurerm_key_vault.zone : "kv-${zone}" => { id = vault.id, name = vault.name, subresource = "vault" } },
+    { for zone, vault in azurerm_key_vault.zone : "kv-${zone}" => { id = vault.id, name = vault.name, subresource = "vault", zone = contains(keys(local.zone_private_endpoint_subnets), zone) ? zone : null } },
     local.names.container_registry == null || !local.container_registry_premium ? {} : {
       acr = { id = azurerm_container_registry.this[0].id, name = azurerm_container_registry.this[0].name, subresource = "registry" }
     },
@@ -56,6 +62,7 @@ module "endpoint_names" {
   names = merge(
     { for key, target in local.private_endpoint_targets : "pe/${key}" => { type = "private_endpoint", name = target.name } },
     { for key, target in local.private_endpoint_targets : "nic/${key}" => { type = "network_interface", name = "pe-${target.name}" } },
+    { for zone in keys(local.zone_private_endpoint_subnets) : "nsg/${zone}" => { type = "network_security_group", name = "${var.environment}-${zone}-pe" } },
   )
 }
 
@@ -76,13 +83,96 @@ resource "azurerm_subnet" "private_endpoints" {
   }
 }
 
+# A zone's own private endpoint subnet (design section 3.1, R3). From the cells the endpoints are reached only
+# through the hub firewall, whose rules let a zone's sources reach only their own zone's vault. Inside this network a
+# private endpoint's own route beats every route table, so the firewall never sees those flows: the subnet's NSG lets
+# in from this network only the zone's own prefixes (zone_allowed_prefixes: the stateful cluster's nodes of the zone)
+# and denies the rest of it; what arrives through the hub - the only other way in - is the firewall's.
+# NetworkSecurityGroupEnabled applies the NSG to the endpoints while keeping route tables out of their answers (with
+# `Enabled`, answers followed a route table the requests had not: the 2026-10-20 outage of snet-system).
+resource "azurerm_subnet" "zone_private_endpoints" {
+  for_each = local.zone_private_endpoint_subnets
+
+  name                              = "snet-${each.key}-pe"
+  resource_group_name               = local.resource_group_name
+  virtual_network_name              = azurerm_virtual_network.this[0].name
+  address_prefixes                  = [each.value]
+  private_endpoint_network_policies = "NetworkSecurityGroupEnabled"
+}
+
+resource "azurerm_network_security_group" "zone_private_endpoints" {
+  for_each = local.zone_private_endpoint_subnets
+
+  name                = module.endpoint_names.names["nsg/${each.key}"]
+  location            = var.location
+  resource_group_name = local.resource_group_name
+
+  # The zone's own nodes in this network (the stateful cluster's): its vault and its file shares (NFS)
+  dynamic "security_rule" {
+    for_each = length(lookup(var.private_endpoints.zone_allowed_prefixes, each.key, [])) > 0 ? [1] : []
+    content {
+      name                       = "zone-sources"
+      priority                   = 100
+      direction                  = "Inbound"
+      access                     = "Allow"
+      protocol                   = "Tcp"
+      source_address_prefixes    = var.private_endpoints.zone_allowed_prefixes[each.key]
+      source_port_range          = "*"
+      destination_address_prefix = each.value
+      destination_port_ranges    = ["443", "2049"]
+    }
+  }
+  # Nothing else of this network - another zone's nodes would otherwise reach the endpoints directly
+  security_rule {
+    name                       = "deny-environment-network"
+    priority                   = 300
+    direction                  = "Inbound"
+    access                     = "Deny"
+    protocol                   = "*"
+    source_address_prefixes    = var.virtual_network_address_space
+    source_port_range          = "*"
+    destination_address_prefix = "*"
+    destination_port_range     = "*"
+  }
+  # Through the hub (the firewall decides per zone; the management network and the labfw VPN's clients): HTTPS
+  security_rule {
+    name                       = "https-through-the-hub"
+    priority                   = 400
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_address_prefix      = "*"
+    source_port_range          = "*"
+    destination_address_prefix = each.value
+    destination_port_range     = "443"
+  }
+  security_rule {
+    name                       = "deny-all"
+    priority                   = 4096
+    direction                  = "Inbound"
+    access                     = "Deny"
+    protocol                   = "*"
+    source_address_prefix      = "*"
+    source_port_range          = "*"
+    destination_address_prefix = "*"
+    destination_port_range     = "*"
+  }
+}
+
+resource "azurerm_subnet_network_security_group_association" "zone_private_endpoints" {
+  for_each = local.zone_private_endpoint_subnets
+
+  subnet_id                 = azurerm_subnet.zone_private_endpoints[each.key].id
+  network_security_group_id = azurerm_network_security_group.zone_private_endpoints[each.key].id
+}
+
 resource "azurerm_private_endpoint" "this" {
   for_each = local.private_endpoint_targets
 
   name                          = module.endpoint_names.names["pe/${each.key}"]
   location                      = var.location
   resource_group_name           = local.resource_group_name
-  subnet_id                     = azurerm_subnet.private_endpoints[0].id
+  subnet_id                     = try(each.value.zone, null) == null ? azurerm_subnet.private_endpoints[0].id : azurerm_subnet.zone_private_endpoints[each.value.zone].id
   custom_network_interface_name = module.endpoint_names.names["nic/${each.key}"]
 
   private_service_connection {

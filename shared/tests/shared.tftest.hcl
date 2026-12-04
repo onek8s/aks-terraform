@@ -1348,3 +1348,44 @@ run "portable_disk_zones_are_isolation_zones" {
 
   expect_failures = [var.portable_disk_zones]
 }
+
+# A zone's own private endpoint subnet (design section 3.1): its vault's endpoint, behind an NSG that lets in only the
+# zone's own prefixes of the environment network and what comes through the hub.
+run "a_zone_vault_endpoint_in_the_zone_subnet" {
+  command = plan
+
+  variables {
+    resource_group_create         = true
+    virtual_network_create        = true
+    virtual_network_name          = "vnet-aks-test"
+    virtual_network_address_space = ["172.20.0.0/22"]
+    subnets                       = { snet-aks-nodes = "172.20.0.0/23" }
+    isolation_zones               = { int-fi = { exposure = "int", index = 1 }, int-se = { exposure = "int", index = 2 } }
+    zone_key_vault_names          = { int-fi = "kv-test-int-fi", int-se = "kv-test-int-se" }
+    private_endpoints = {
+      address_prefix             = "172.20.2.0/26"
+      dns_zone_resource_group_id = "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/rg-hub-dns"
+      zone_address_prefixes      = { int-fi = "172.20.2.64/28" }
+      zone_allowed_prefixes      = { int-fi = ["172.20.0.0/24"] }
+    }
+  }
+
+  assert {
+    condition     = keys(azurerm_subnet.zone_private_endpoints) == ["int-fi"] && azurerm_subnet.zone_private_endpoints["int-fi"].name == "snet-int-fi-pe" && azurerm_subnet.zone_private_endpoints["int-fi"].private_endpoint_network_policies == "NetworkSecurityGroupEnabled"
+    error_message = "A listed zone gets snet-<zone>-pe, whose endpoints the NSG applies to without route tables."
+  }
+  assert {
+    condition     = azurerm_network_security_group.zone_private_endpoints["int-fi"].name == "nsg-test-int-fi-pe"
+    error_message = "The zone subnet's NSG is named by the naming policy."
+  }
+  assert {
+    condition = alltrue([
+      for rule in azurerm_network_security_group.zone_private_endpoints["int-fi"].security_rule :
+      rule.name != "deny-environment-network" || (rule.access == "Deny" && rule.priority == 300 && tolist(rule.source_address_prefixes) == tolist(["172.20.0.0/22"]))
+      ]) && anytrue([
+      for rule in azurerm_network_security_group.zone_private_endpoints["int-fi"].security_rule :
+      rule.name == "zone-sources" && rule.priority == 100 && tolist(rule.source_address_prefixes) == tolist(["172.20.0.0/24"])
+    ])
+    error_message = "Only the zone's own prefixes of the environment network get in; the rest of it is denied."
+  }
+}
