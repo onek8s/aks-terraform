@@ -35,7 +35,6 @@ mock_provider "azapi" {}
 # The lab's environment (envs/dev.tfvars) as far as its names go, with no name stated.
 variables {
   environment           = "dev"
-  exposure              = "int"
   location              = "germanywestcentral"
   resource_group_create = true
 
@@ -124,17 +123,17 @@ run "a_policy_of_its_own_names_everything" {
     naming = {
       location_codes = { germanywestcentral = "dewc" }
       templates = {
-        resource_group          = "rg-{location_code}-{environment}-{exposure}-k8s"
+        resource_group          = "rg-{location_code}-{environment}-k8s"
         key_vault               = "kvx7{location_code}{environment}-{name}"
-        container_registry      = "cr-x7-{location_code}-{environment}-{exposure}"
-        log_analytics_workspace = "log-{location_code}-{environment}-{exposure}-{name}"
-        user_assigned_identity  = "mi-{location_code}-{environment}-{exposure}-{name}"
+        container_registry      = "cr-x7-{location_code}-{environment}"
+        log_analytics_workspace = "log-{location_code}-{environment}-{name}"
+        user_assigned_identity  = "mi-{location_code}-{environment}-{name}"
         virtual_network         = "vnet-{location_code}-{name}"
         network_security_group  = "nsg-{location_code}-{name}"
         route_table             = "udr-{location_code}-{name}"
         private_endpoint        = "pep-{name}"
         network_interface       = "nic-{name}"
-        consumption_budget      = "bud-{environment}-{exposure}"
+        consumption_budget      = "bud-{environment}"
         ai_services             = "aix7-{location}-{environment}-{name}"
       }
     }
@@ -142,15 +141,15 @@ run "a_policy_of_its_own_names_everything" {
 
   assert {
     condition = alltrue([
-      azurerm_resource_group.this[0].name == "rg-dewc-dev-int-k8s",
+      azurerm_resource_group.this[0].name == "rg-dewc-dev-k8s",
       azurerm_key_vault.this.name == "kvx7dewcdev-platform",
       azurerm_key_vault.zone["int-fi"].name == "kvx7dewcdev-int-fi",
-      azurerm_container_registry.this[0].name == "crx7dewcdevint",
-      azurerm_log_analytics_workspace.platform[0].name == "log-dewc-dev-int-platform",
+      azurerm_container_registry.this[0].name == "crx7dewcdev",
+      azurerm_log_analytics_workspace.platform[0].name == "log-dewc-dev-platform",
       azurerm_cognitive_account.agents[0].name == "aix7-germanywestcentral-dev-agents",
-      azurerm_consumption_budget_subscription.this[0].name == "bud-dev-int",
-      azurerm_user_assigned_identity.key_vault["flux-system"].name == "mi-dewc-dev-int-shared-kv-flux-system",
-      azurerm_user_assigned_identity.image_verification[0].name == "mi-dewc-dev-int-shared-ratify",
+      azurerm_consumption_budget_subscription.this[0].name == "bud-dev",
+      azurerm_user_assigned_identity.key_vault["flux-system"].name == "mi-dewc-dev-shared-kv-flux-system",
+      azurerm_user_assigned_identity.image_verification[0].name == "mi-dewc-dev-shared-ratify",
       azurerm_virtual_network.cell["dev-int-stateless-az3"].name == "vnet-dewc-dev-int-stateless-az3",
       azurerm_route_table.cell["dev-int-stateless-az3"].name == "udr-dewc-dev-int-stateless-az3",
       azurerm_route_table.zone["dev-int-stateless-az3/int-fi"].name == "udr-dewc-dev-int-stateless-az3-int-fi",
@@ -176,18 +175,16 @@ run "a_variable_that_names_a_resource_wins" {
   }
 }
 
-run "an_empty_exposure_leaves_no_stray_hyphen" {
+run "the_exposure_is_no_placeholder" {
   command = plan
 
+  # Design v5.3: the exposure is an isolation zone's, not the environment's - a policy that still names it is
+  # refused at plan time instead of renaming resources.
   variables {
-    exposure = null
-    naming   = { templates = { log_analytics_workspace = "log-{environment}-{exposure}-{name}" } }
+    naming = { templates = { disk_encryption_set = "des-{exposure}-{name}" } }
   }
 
-  assert {
-    condition     = azurerm_log_analytics_workspace.platform[0].name == "log-dev-platform"
-    error_message = "An empty placeholder should leave one hyphen, not two."
-  }
+  expect_failures = [output.names]
 }
 
 run "refuses_a_policy_that_makes_a_name_azure_refuses" {

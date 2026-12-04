@@ -10,8 +10,8 @@
 name     = "aks-dev-int-stateful"
 location = "germanywestcentral"
 
-# Internal (design decision D52): the internal zones' stateful workloads only.
-exposure = "int"
+# The environment's one stateful cluster (design v5.3: once per environment, internal and external zones alike; the
+# name keeps its `int` from before, the cluster is not deployed).
 
 # ---------------------------------------------------------------------------------------------------
 # Non-production cost savings

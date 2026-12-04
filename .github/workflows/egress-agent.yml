@@ -4,7 +4,7 @@ name: Egress agent
 # firewall denied from the cells, finds the pod behind each source address - a pod keeps its own address (pod subnet)
 # up to the firewall - and opens one pull request per application namespace
 # to onek8s/azure-landing-zone, adding the destinations to that application's firewall rules
-# (stacks/platform-extensions/firewall-applications/dev-int/<namespace>.yaml). A human reviews and merges it; the
+# (stacks/platform-extensions/firewall-applications/dev/<namespace>.yaml). A human reviews and merges it; the
 # landing zone's Platform workflow applies it, and labfw enforces it within minutes. The agent never allows anything
 # itself.
 #

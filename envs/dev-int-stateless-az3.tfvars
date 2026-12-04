@@ -1,4 +1,5 @@
-# Internal cell `int-stateless-az3` of the OneK8s dev environment (design section 3.1), the lab's one cell:
+# Cell `int-stateless-az3` of the OneK8s dev environment (design section 3.1), the lab's one cell - named before
+# design v5.3, when a cell held one exposure's zones; renaming it would rebuild the cluster:
 # availability zone 3, Sweden's and Finland's zones. Azure CNI Pod Subnet with dynamic IP allocation - the pods take
 # addresses of their pool's pod subnet in 100.64.0.0/16 and keep them up to the hub's firewall (labfw),
 # which decides every flow that leaves the cluster by zone (the subnet) and by application (the pod's

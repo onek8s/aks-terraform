@@ -52,7 +52,6 @@ module "endpoint_names" {
 
   location    = var.location
   environment = var.environment
-  exposure    = var.exposure
   naming      = var.naming
   names = merge(
     { for key, target in local.private_endpoint_targets : "pe/${key}" => { type = "private_endpoint", name = target.name } },

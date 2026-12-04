@@ -272,7 +272,8 @@ resource "azurerm_subnet_network_security_group_association" "cell" {
 # side as the identity's `AKS spoke peering` role allows - and its node subnets send everything that
 # is not in the cell to the hub's firewall (Azure Firewall or labfw). The clusters then egress through
 # it (AKS outbound type `userDefinedRouting`); a public load balancer in a cell does not work behind it
-# (answers would leave by the default route), so a routed cell serves the internal exposure only.
+# (answers would leave by the default route), so an external zone's gateway in a routed cell needs the firewall's
+# DNAT in front of it (not built: the lab runs internal zones only).
 locals {
   hub_subscription_id = try(split("/", var.hub.virtual_network_id)[2], null)
   hub_virtual_network = var.hub == null ? null : {

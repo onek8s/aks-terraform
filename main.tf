@@ -5,7 +5,6 @@ module "conventions" {
 
   location             = var.location
   environment          = local.environment
-  exposure             = var.exposure
   naming               = var.naming
   key_vault_namespaces = local.key_vault_namespaces
   # The cluster's own resources' names (naming policy, var.naming): its identity - the cluster's name
@@ -199,7 +198,7 @@ module "aks" {
     }
     # The App Routing add-on itself serves no Ingress (no default NGINX controller, below): it brings the
     # operator behind the Gateway API implementation and its managed external-dns, ClusterExternalDNS,
-    # which the Flux repository configures per exposure.
+    # which the Flux repository configures per exposure of names.
     web_app_routing = {
       enabled = var.gateways_enabled
       gateway_api_implementations = {

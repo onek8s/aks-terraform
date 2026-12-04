@@ -98,7 +98,6 @@ module "conventions" {
 
   location             = var.location
   environment          = var.environment
-  exposure             = var.exposure
   naming               = var.naming
   key_vault_namespaces = toset(keys(local.namespace_shares))
   names                = local.name_requests
