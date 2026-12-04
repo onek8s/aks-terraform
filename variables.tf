@@ -783,7 +783,7 @@ variable "isolation_zones" {
 The isolation zones of a stateless cell - OneK8s design section 2.3 - keyed by zone (`<exposure>-<country>`:
 `int-fi`, `ext-fi`): the subnet of virtual_network_name each zone's node pools (zone_node_pools) join, and the one
 their pods take addresses of (shared/'s `snet-<zone>-nodes` and `snet-<zone>-pods`). The cluster is granted the whole
-virtual network. Internal and external zones share the cell (design v5.3): the exposure is the zone's alone.
+virtual network. Internal and external zones share the cell (design v5.4): the exposure is the zone's alone.
 DESCRIPTION
   nullable    = false
 }

@@ -350,7 +350,7 @@ variable "isolation_zones" {
   description = <<DESCRIPTION
 The isolation zones - OneK8s design, "Isolation zone" - keyed by name (`int-fi`, `ext-se`):
 `exposure` `int` (reached from the corporate network) or `ext` (from the internet) - the zone's alone: internal
-and external zones share the environment's subscription and cells (design v5.3) - and `index`, the
+and external zones share the environment's subscription and cells (design v5.4) - and `index`, the
 zone's /24 in each cell's address space (1 to 14; 0 is the system pool's, 15 is reserved). A zone's index never
 changes once it is in use - a new country's zones take new ones.
 
@@ -363,7 +363,7 @@ DESCRIPTION
 
   validation {
     condition     = alltrue([for name, zone in var.isolation_zones : contains(["int", "ext"], zone.exposure) && startswith(name, "${zone.exposure}-")])
-    error_message = "An isolation zone's exposure must be int or ext, and its name <exposure>-<country>. Internal and external zones share the environment's cells (design v5.3)."
+    error_message = "An isolation zone's exposure must be int or ext, and its name <exposure>-<country>. Internal and external zones share the environment's cells (design v5.4)."
   }
   validation {
     condition     = length(distinct([for zone in values(var.isolation_zones) : zone.index])) == length(var.isolation_zones)

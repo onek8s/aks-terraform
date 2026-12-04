@@ -66,7 +66,7 @@ or a loop over the runs API (long foreground `sleep` is blocked).
 ## Current state of dev (design v2.0, 2026-10-19)
 
 - **One cell: `aks-dev-int-stateless-az3`** (stack `dev-int-stateless-az3`), germanywestcentral, availability zone 3,
-  internal zones only (exposure is the zone's since design v5.3; the cell keeps its `int` name), **two zones since 2026-10-20**: Sweden's `int-se` and
+  internal zones only (exposure is the zone's since design v5.4; the cell keeps its `int` name), **two zones since 2026-10-20**: Sweden's `int-se` and
   Finland's `int-fi` (the user: two zones in one cell to test the isolation between them, D73/V31) - each with its
   gateway, ESO, zone pools and an `<zone>-example` namespace running aks-hello from aks-fluxcd-example
   (`firewall-egress/` Stockholm, `firewall-egress-int-fi/` Helsinki; rule files for both in azure-landing-zone).
@@ -242,7 +242,7 @@ or a loop over the runs API (long foreground `sleep` is blocked).
 - **Isolation zones** int-fi, int-se (internal clusters only), ext-fi, ext-se (external clusters only): per cell a /24
   node slot each (nodes /25, ILB /27) and a /20 pod slot, own NSG and route table, own Key Vault
   (`kv-onek8s-gwc-<zone>`), own node pools, own Gateway (class `approuting-istio`) and ESO
-  (`controllerClass: <zone>`), Cilium CCNP baseline. **Exposure at the zone level only** (design v5.3, 2026-12-04, the user): `int-*` and `ext-*` zones share the subscription, hub Firewall and cells; an external zone's pools carry an `e` (`ese1`), the Firewall parent's `exposure-guard-rails` deny ext zones the corporate network and the int zones. No `exposure` variable, no `{exposure}` naming placeholder, no `cluster_exposure`.
+  (`controllerClass: <zone>`), Cilium CCNP baseline. **Exposure at the zone level only** (design v5.4, 2026-12-04, the user): `int-*` and `ext-*` zones share the subscription, hub Firewall and cells; an external zone's pools carry an `e` (`ese1`), the Firewall parent's `exposure-guard-rails` deny ext zones the corporate network and the int zones. No `exposure` variable, no `{exposure}` naming placeholder, no `cluster_exposure`.
 - **Zone nodes only for applications.** Each zone's gateway pods and ESO run on the system pool, so a zone without
   application pods has zero nodes. The system subnet NSG allows 443 from Internet *and* (a separate rule) from
   VirtualNetwork.
@@ -262,7 +262,7 @@ or a loop over the runs API (long foreground `sleep` is blocked).
   owner (R14).
 - **Cluster basics**: Azure Linux, SSH off, system pool tainted `CriticalAddonsOnly`, Kubernetes 1.36, auto-upgrade none,
   Free tier only as a lab saving.
-- **One hub VNet and Azure Firewall Premium per environment** (design v5.3, replacing D53's one per exposure; the lab runs labfw).
+- **One hub VNet and Azure Firewall Premium per environment** (design v5.4, replacing D53's one per exposure; the lab runs labfw).
 - **IPv4 only** (D54).
 - **No Microsoft Defender** (D81): the company's third-party security tool instead. azure-landing-zone assigns only the
   ALZ policies for what the platform runs on, none of Defender's; Defender for Cloud's own `SecurityCenterBuiltIn`

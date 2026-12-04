@@ -1360,7 +1360,7 @@ run "internal_and_external_zones_share_a_cell" {
 
   assert {
     condition     = sort(keys(local.zone_agent_pools)) == tolist(["efi1", "efi1arm", "efi1armspot", "efi1spot", "fi1", "fi1arm", "fi1armspot", "fi1spot"])
-    error_message = "The two zones of one country share a cell (design v5.3), the external zone's pools with an e in front."
+    error_message = "The two zones of one country share a cell (design v5.4), the external zone's pools with an e in front."
   }
   assert {
     condition     = !contains(keys(azapi_resource.flux_configuration[0].body.properties.kustomizations.platform.postBuild.substitute), "cluster_exposure")

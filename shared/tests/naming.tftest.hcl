@@ -178,7 +178,7 @@ run "a_variable_that_names_a_resource_wins" {
 run "the_exposure_is_no_placeholder" {
   command = plan
 
-  # Design v5.3: the exposure is an isolation zone's, not the environment's - a policy that still names it is
+  # Design v5.4: the exposure is an isolation zone's, not the environment's - a policy that still names it is
   # refused at plan time instead of renaming resources.
   variables {
     naming = { templates = { disk_encryption_set = "des-{exposure}-{name}" } }

@@ -69,7 +69,7 @@ data "azurerm_subnet" "zone_pods" {
 # first.
 #
 # A pool is named `<country><generation><kind>` - `se1`, `se1spot`, `se1arm`, `se1armspot` for the zone
-# int-se in generation 1, `ese1`, ... for ext-se (design v5.3: internal and external zones share the cell, so an
+# int-se in generation 1, `ese1`, ... for ext-se (design v5.4: internal and external zones share the cell, so an
 # external zone's pools carry an `e` in front; an internal zone's kept their names): AKS allows 12 characters. Two
 # generations side by side are the blue/green upgrade of a zone's nodes (design section 3.6): the new one
 # is added at its own Kubernetes version and settings, the old one is marked retiring - tainted

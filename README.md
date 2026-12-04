@@ -611,7 +611,7 @@ build the next one beside it, move the workloads over, destroy the old one. In `
 (`aks-dev-int-stateless-az3`, and `aks-dev-int-stateful` when deployed) and what they share are in one
 resource group, `rg-aks-dev`, in `sub-aks-dev` of the
 [landing zone](https://github.com/onek8s/azure-landing-zone), behind the hub's labfw (`shared/` `hub`).
-The design keeps internal and external workloads apart at the **isolation zone** only (design v5.3): one
+The design keeps internal and external workloads apart at the **isolation zone** only (design v5.4): one
 subscription, one hub Firewall and one set of cells per environment, and a zone's name says its exposure -
 `int-se`, `ext-se`. A zone is defined for the environment (its vault, DNS and certificate) and run by the
 cells whose tfvars name it; an internal and an external zone can share a cell. The lab runs internal zones

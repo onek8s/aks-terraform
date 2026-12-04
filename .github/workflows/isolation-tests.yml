@@ -91,9 +91,9 @@ jobs:
       CLUSTER: ${{ inputs.cluster || 'aks-dev-int-stateless-az3' }}
       ZONE: int-se
       NAMESPACE: int-se-isolation-test
-      # ZONES are the zones the cell runs (internal and external alike since design v5.3; the lab's are internal);
+      # ZONES are the zones the cell runs (internal and external alike since design v5.4; the lab's are internal);
       # OTHER_ZONE is the other country's, defined in the environment, which the probe in $ZONE must not reach.
-      # CELL_PREFIX: the lab's cells' names, from before v5.3 (a rename rebuilds a cell).
+      # CELL_PREFIX: the lab's cells' names, from before v5.4 (a rename rebuilds a cell).
       CELL_PREFIX: dev-int
       ZONES: "int-se"
       OTHER_ZONE: int-fi
@@ -379,7 +379,7 @@ jobs:
             else result FAIL R5 "zone $zone complete" "missing:$missing"; fi
           done
 
-      # Internal and external apart (R1, design v5.3: at the isolation zone level): every zone is of one exposure, its
+      # Internal and external apart (R1, design v5.4: at the isolation zone level): every zone is of one exposure, its
       # name's first part - an internal zone's gateway on an internal load balancer only, an external zone's on a public
       # one - and the hub firewall's parent policy denies every external zone the corporate network and the internal
       # zones (azure-landing-zone exposure-guard-rails; probed from an external zone once the lab runs one).
