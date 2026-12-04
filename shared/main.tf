@@ -119,6 +119,9 @@ locals {
     var.monthly_budget == null ? {} : { consumption_budget = { type = "consumption_budget" } },
     { for zone in keys(local.isolation_zones) : "zone_key_vault/${zone}" => { type = "key_vault", name = zone } if !contains(keys(var.zone_key_vault_names), zone) },
     { for cell in keys(local.cells) : "virtual_network/${cell}" => { type = "virtual_network", name = cell } },
+    # A zone's persistent volume key's disk encryption set (portable_disks.tf): `<environment>-sf-<zone>`,
+    # which the clusters with storage look up by the same name.
+    { for zone in var.portable_disk_zones : "portable_disk_encryption_set/${zone}" => { type = "disk_encryption_set", name = "${var.environment}-sf-${zone}" } },
     { for cell in keys(local.cells) : "route_table/${cell}" => { type = "route_table", name = cell } if var.hub != null },
     { for key, table in local.cell_zone_route_tables : "route_table/${key}" => { type = "route_table", name = "${table.cell}-${table.zone}" } },
     { for key, subnet in local.cell_subnets : "network_security_group/${key}" => { type = "network_security_group", name = "${subnet.cell}-${trimprefix(subnet.name, "snet-")}" } },

@@ -51,6 +51,11 @@ locals {
     # Where the disks of the `portable-disk` StorageClass go, so that they outlive the cluster - see
     # portable_disks_enabled.
     var.portable_disks_enabled ? { portable_disk_resource_group_name = var.resource_group_name } : {},
+    # Each zone's disk encryption set, `portable_disk_encryption_set_id_<zone>` (the zone's hyphens as
+    # underscores), for that zone's `portable-disk-<zone>` StorageClass.
+    {
+      for zone, set in data.azurerm_disk_encryption_set.portable_disks : "portable_disk_encryption_set_id_${replace(zone, "-", "_")}" => set.id
+    },
     # The image signature verifier's identity, the signing certificate in the platform vault and the
     # registry the signatures are in - see image_integrity.tf.
     var.image_integrity_enabled ? {

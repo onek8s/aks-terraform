@@ -99,6 +99,11 @@ internal_dns_zones = ["int-fi.dev.onek8s.lol", "int-se.dev.onek8s.lol"]
 # another region.
 key_vault_purge_protection_enabled = true
 
+# The stateful cluster's persistent volume keys, key-sf-pv-<zone> and their disk encryption sets
+# (portable_disks.tf, design section 4.2). None while aks-dev-int-stateful is not deployed; before its
+# first apply: ["int-fi"], the zones of its portable_disk_zones.
+portable_disk_zones = []
+
 # One vault per enabled isolation zone, for the secrets of the zone's applications (design section
 # 2.5): kv-onek8s-gwc-int-fi and kv-onek8s-gwc-int-se by the naming policy (zone_key_vault_names would
 # name one otherwise).

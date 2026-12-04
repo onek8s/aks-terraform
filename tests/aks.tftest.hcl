@@ -779,6 +779,7 @@ run "portable_disks_get_a_role_for_disks_only" {
   variables {
     persistent_storage_enabled = true
     portable_disks_enabled     = true
+    portable_disk_zones        = ["int-fi", "int-se"]
     flux_git_repository = {
       url = "https://github.com/example/cluster-config"
     }
@@ -790,6 +791,7 @@ run "portable_disks_get_a_role_for_disks_only" {
       azurerm_role_definition.portable_disks[0].scope == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-aks-test",
       azurerm_role_definition.portable_disks[0].permissions[0].actions == tolist([
         "Microsoft.Compute/disks/*",
+        "Microsoft.Compute/diskEncryptionSets/read",
         "Microsoft.Compute/snapshots/*",
         "Microsoft.Resources/subscriptions/resourceGroups/read",
       ]),
@@ -801,6 +803,26 @@ run "portable_disks_get_a_role_for_disks_only" {
     condition     = azapi_resource.flux_configuration[0].body.properties.kustomizations.platform.postBuild.substitute.portable_disk_resource_group_name == "rg-aks-test"
     error_message = "The Flux repository should be told where the portable disks go."
   }
+  assert {
+    condition = alltrue([
+      data.azurerm_disk_encryption_set.portable_disks["int-fi"].name == "des-test-sf-int-fi",
+      data.azurerm_disk_encryption_set.portable_disks["int-se"].name == "des-test-sf-int-se",
+      contains(keys(azapi_resource.flux_configuration[0].body.properties.kustomizations.platform.postBuild.substitute), "portable_disk_encryption_set_id_int_fi"),
+      contains(keys(azapi_resource.flux_configuration[0].body.properties.kustomizations.platform.postBuild.substitute), "portable_disk_encryption_set_id_int_se"),
+    ])
+    error_message = "Each zone's class should get the zone's disk encryption set, shared/'s des-<environment>-sf-<zone> (design section 4.2)."
+  }
+}
+
+run "portable_disks_need_a_zone" {
+  command = plan
+
+  variables {
+    persistent_storage_enabled = true
+    portable_disks_enabled     = true
+  }
+
+  expect_failures = [var.portable_disk_zones]
 }
 
 run "a_stateless_cluster_plans" {
